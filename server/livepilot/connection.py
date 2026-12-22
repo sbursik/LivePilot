@@ -5,12 +5,14 @@ import os
 import socket
 import threading
 
+from mcp.server.mcpserver.exceptions import ToolError
+
 HOST = os.environ.get("LIVEPILOT_HOST", "127.0.0.1")
 PORT = int(os.environ.get("LIVEPILOT_PORT", "9877"))
 
 
-class LiveError(RuntimeError):
-    """Live (or the Remote Script) rejected a command."""
+class LiveError(ToolError):
+    """Live (or the Remote Script) rejected a command. A ToolError, or MCP hides the message."""
 
 
 class LiveConnection:
