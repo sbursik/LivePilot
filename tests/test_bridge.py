@@ -198,6 +198,20 @@ def test_list_results_arrive_as_one_block(monkeypatch, tool, args):
     assert len(result.content) == 1
 
 
+def test_live_errors_reach_the_client(monkeypatch):
+    # MCP replaces the message of any exception that isn't a ToolError with a generic one.
+    import asyncio
+    from livepilot import server
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    def fail(cmd, **p):
+        raise LiveError("track 9 out of range")
+
+    monkeypatch.setattr(server.live, "send", fail)
+    with pytest.raises(ToolError, match="track 9 out of range"):
+        asyncio.run(server.mcp.call_tool("get_session_info", {}))
+
+
 def test_analyser_tools_end_to_end(live, monkeypatch, tmp_path):
     """MCP tool -> socket -> fake Live for clip lookups -> analyser on real files."""
     import asyncio
