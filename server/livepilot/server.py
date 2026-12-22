@@ -386,10 +386,12 @@ def warp_to_grid(track_indices: list[int] | None = None, rhythm_track_indices: l
     if picks[-1] != len(beats) - 1:
         picks.append(len(beats) - 1)
     markers = [{"beat_time": float(i - first), "sample_time": beats[i]} for i in picks]
-    tail = grid["duration_sec"] - beats[-1]
+    # Live refuses a marker on the file's very last sample, so the tail marker stops just short.
+    end_sec = grid["duration_sec"] - 0.001
+    tail = end_sec - beats[-1]
     if tail > 0.01:  # the audio after the last beat, at the last beat's tempo
         markers.append({"beat_time": len(beats) - 1 - first + tail / (beats[-1] - beats[-2]),
-                        "sample_time": grid["duration_sec"]})
+                        "sample_time": end_sec})
     result: dict = {
         "applied": apply, "song_tempo": _song_tempo(), "tempo_bpm": grid["tempo_bpm"],
         "steady": grid["steady"], "onset_jitter_ms": grid["onset_jitter_ms"],

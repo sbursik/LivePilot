@@ -785,13 +785,14 @@ class Handlers(object):
 
     def _warp_at_tempo(self, c, bpm):
         """Warp the whole file at one tempo (e.g. an acapella recorded at 128 BPM): keep the first
-        warp marker and replace the rest with one marker on the file's last sample."""
+        warp marker and replace the rest with one marker at the file's end."""
         if not hasattr(c, "add_warp_marker"):
             raise CommandError("this Live version can't set warp markers from a script (needs Live 11+)")
         c.warping = True
         markers = sorted(c.warp_markers, key=lambda m: m.beat_time)
         first_beat, first_sec = (markers[0].beat_time, markers[0].sample_time) if markers else (0.0, 0.0)
-        seconds = c.sample_length / float(c.sample_rate)
+        # Live refuses a marker on the file's very last sample, so the end marker stops just short.
+        seconds = c.sample_length / float(c.sample_rate) - 0.001
         end_beat = first_beat + (seconds - first_sec) * bpm / 60.0
         c.add_warp_marker(self._warp_marker(end_beat, seconds))
         for m in markers[1:]:

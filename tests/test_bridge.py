@@ -387,7 +387,10 @@ class WarpableClip(fake_live.FakeClip):
             beat_time=last.beat_time + 0.03125, sample_time=last.sample_time + 0.03125 * 60 / 132)]
 
     def add_warp_marker(self, m):
-        # Live refuses a marker on an existing beat or one that runs backwards against a neighbour.
+        # Live refuses a marker on the file's last sample or past it, on an existing beat, or one
+        # that runs backwards against a neighbour.
+        if m.sample_time >= self.sample_length / self.sample_rate:
+            raise RuntimeError("Warp marker sample time is out of range.")
         for other in self.real_markers:
             if other.beat_time == m.beat_time or (other.beat_time - m.beat_time) * (other.sample_time - m.sample_time) < 0:
                 raise RuntimeError("invalid warp marker")
@@ -407,8 +410,10 @@ def test_source_bpm_warps_whole_file_at_that_tempo(live):
     song.tracks[0].clip_slots[0].clip = clip
     result = conn.send("set_audio_clip_properties", track_index=0, slot_index=0, source_bpm=128)
     assert result["warping"] is True
-    assert [(m.beat_time, m.sample_time) for m in clip.real_markers] == [(0.0, 0.0), (464.0, 217.5)]
-    assert clip.end_marker == clip.loop_end == 464.0
+    # The end marker sits 1 ms before the file's last sample, which Live refuses.
+    (b0, s0), (b1, s1) = [(m.beat_time, m.sample_time) for m in clip.real_markers]
+    assert (b0, s0) == (0.0, 0.0) and s1 == pytest.approx(217.499) and b1 == pytest.approx(217.499 * 128 / 60)
+    assert clip.end_marker == clip.loop_end == b1
 
 
 def test_warp_markers_replace_the_clips_own(live):
@@ -418,7 +423,7 @@ def test_warp_markers_replace_the_clips_own(live):
     clip = WarpableClip(10.0, ((0.0, 0.0), (8.0, 3.9), (21.0, 10.0)))
     song.tracks[0].arrangement_clips = [clip]
     markers = [{"beat_time": 0.0, "sample_time": 0.17}, {"beat_time": 4.0, "sample_time": 2.03},
-               {"beat_time": 8.0, "sample_time": 3.88}, {"beat_time": 21.2, "sample_time": 10.0}]
+               {"beat_time": 8.0, "sample_time": 3.88}, {"beat_time": 21.2, "sample_time": 9.999}]
     r = conn.send("set_warp_markers", track_index=0, arrangement_clip_index=0, markers=markers, warp_mode=6)
     assert r["matches"] and r["markers"] == 4 and r["warp_mode"] == 6 and r["warping"]
     assert sorted((m.beat_time, m.sample_time) for m in clip.real_markers) == [
@@ -688,4 +693,5 @@ def test_warp_to_grid_puts_every_stems_bars_on_the_grid(mcp_call, tmp_path):
         assert len(bars) == (len(truth) - 2) // 4 + 1
         for beat, seconds in bars:
             assert int(beat) % 4 == 0 and seconds == pytest.approx(truth[1 + int(beat)], abs=0.008)
-        assert markers[-1][1] == 40.0
+        # The tail marker stops 1 ms short of the file's last sample, which Live refuses.
+        assert markers[-1][1] == pytest.approx(40.0 - 0.001)
